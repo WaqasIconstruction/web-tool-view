@@ -1,11 +1,20 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Web tool</title>
-<style>body{margin:0;height:100vh;display:grid;place-items:center;background:#101c2e;color:#fff;font:20px Arial,sans-serif;text-align:center}</style></head><body><p id="m">Loading the web tool ...</p><script>
-(async()=>{const m=document.getElementById('m');const k=new URLSearchParams(location.hash.slice(1)).get('k');
-if(!k){m.textContent='Please open this page with the complete link that was sent to you.';return}
-try{const b=Uint8Array.from(atob(k.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
-const r=await fetch('twin.bin');if(!r.ok)throw new Error('download');const d=new Uint8Array(await r.arrayBuffer());
-const key=await crypto.subtle.importKey('raw',b,'AES-GCM',false,['decrypt']);
-const p=await crypto.subtle.decrypt({name:'AES-GCM',iv:d.slice(0,12)},key,d.slice(12));
-const t=await new Response(new Blob([p]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
-document.open();document.write(t);document.close()}catch(e){m.textContent='The web tool could not be opened. Please check that the link is complete and that the browser is up to date.'}})()
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#101c2e;color:#fff;font:20px Arial,sans-serif;text-align:center}
+form{display:grid;gap:14px;width:min(420px,88vw)}input{font:22px Arial,sans-serif;padding:12px;border-radius:8px;border:1px solid #567;background:#0b1422;color:#fff;text-align:center}
+button{font:600 22px Arial,sans-serif;padding:12px;border:0;border-radius:8px;background:#1f6feb;color:#fff;cursor:pointer}label{font-size:17px;color:#c3ced8}#m{min-height:1.4em;color:#f0c674;font-size:18px}</style></head>
+<body><form id="f"><div>This web tool is password protected.</div><input id="p" type="password" autocomplete="current-password" placeholder="Password" autofocus>
+<label><input id="r" type="checkbox" style="width:auto;margin-right:8px">Remember on this device</label><button>Open</button><div id="m"></div></form><script>
+const $=i=>document.getElementById(i),u=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)),L='twinKey.v1';
+async function openWith(raw){const r=await fetch('twin.bin',{cache:'no-cache'});if(!r.ok)throw new Error('download');const d=new Uint8Array(await r.arrayBuffer());
+ const k=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt']);const p=await crypto.subtle.decrypt({name:'AES-GCM',iv:d.slice(0,12)},k,d.slice(12));
+ const t=await new Response(new Blob([p]).stream().pipeThrough(new DecompressionStream('gzip'))).text();document.open();document.write(t);document.close()}
+async function unwrap(pw){const j=await (await fetch('key.json',{cache:'no-cache'})).json();
+ const b=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
+ const kek=await crypto.subtle.deriveKey({name:'PBKDF2',salt:u(j.salt),iterations:j.iter,hash:'SHA-256'},b,{name:'AES-GCM',length:256},false,['decrypt']);
+ return new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:u(j.iv)},kek,u(j.key)))}
+(async()=>{const s=localStorage.getItem(L);if(s){$('m').textContent='Opening ...';try{await openWith(u(s));return}catch(e){localStorage.removeItem(L);$('m').textContent=''}}})();
+$('f').onsubmit=async e=>{e.preventDefault();const pw=$('p').value.trim();if(!pw)return;$('m').textContent='Checking ...';let raw;
+ try{raw=await unwrap(pw)}catch(e){$('m').textContent='Wrong password, please try again.';return}
+ if($('r').checked)localStorage.setItem(L,btoa(String.fromCharCode(...raw)));$('m').textContent='Opening the web tool ...';
+ try{await openWith(raw)}catch(e){$('m').textContent='The web tool could not be opened. Please use an up-to-date browser.'}};
 </script></body></html>
