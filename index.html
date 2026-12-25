@@ -7,14 +7,23 @@ button{font:600 22px Arial,sans-serif;padding:12px;border:0;border-radius:8px;ba
 const $=i=>document.getElementById(i),u=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)),L='twinKey.v1';
 async function openWith(raw){const r=await fetch('twin.bin',{cache:'no-cache'});if(!r.ok)throw new Error('download');const d=new Uint8Array(await r.arrayBuffer());
  const k=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt']);const p=await crypto.subtle.decrypt({name:'AES-GCM',iv:d.slice(0,12)},k,d.slice(12));
- const t=await new Response(new Blob([p]).stream().pipeThrough(new DecompressionStream('gzip'))).text();document.open();document.write(t);document.close()}
+ const t=await new Response(new Blob([p]).stream().pipeThrough(new DecompressionStream('gzip'))).text();await mount(t)}
+async function mount(t){/* the page stays a normal document (no document.write): WebXR sessions on headsets need it */
+ const d=new DOMParser().parseFromString(t,'text/html'),sc=[...d.querySelectorAll('script')];sc.forEach(e=>e.remove());
+ document.querySelectorAll('style').forEach(e=>e.remove());document.title=d.title;
+ for(const n of [...d.head.children])if(n.tagName!=='TITLE')document.head.appendChild(document.importNode(n,true));
+ document.body.removeAttribute('style');for(const a of d.body.attributes)document.body.setAttribute(a.name,a.value);
+ document.body.replaceChildren(...[...d.body.childNodes].map(n=>document.importNode(n,true)));
+ for(const e of sc){const ty=e.type||'';if(ty==='module'){const url=URL.createObjectURL(new Blob([e.textContent],{type:'text/javascript'}));await import(url)}
+  else{const n=document.createElement('script');if(ty)n.type=ty;n.textContent=e.textContent;document.head.appendChild(n)}}}
+function fail(e){const b=document.createElement('pre');b.style.cssText='position:fixed;left:8px;right:8px;bottom:8px;z-index:99999;background:#fff;color:#900;font:14px monospace;white-space:pre-wrap;padding:8px;border:2px solid #900';b.textContent='The web tool could not be opened: '+((e&&(e.name+': '+e.message))||e)+' | '+navigator.userAgent;document.body.appendChild(b)}
 async function unwrap(pw){const j=await (await fetch('key.json',{cache:'no-cache'})).json();
  const b=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
  const kek=await crypto.subtle.deriveKey({name:'PBKDF2',salt:u(j.salt),iterations:j.iter,hash:'SHA-256'},b,{name:'AES-GCM',length:256},false,['decrypt']);
  return new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:u(j.iv)},kek,u(j.key)))}
-(async()=>{const s=localStorage.getItem(L);if(s){$('m').textContent='Opening ...';try{await openWith(u(s));return}catch(e){localStorage.removeItem(L);$('m').textContent=''}}})();
+(async()=>{const s=localStorage.getItem(L);if(s){$('m').textContent='Opening ...';try{await openWith(u(s));return}catch(e){if(!document.getElementById('f')){fail(e);return}localStorage.removeItem(L);$('m').textContent=''}}})();
 $('f').onsubmit=async e=>{e.preventDefault();const pw=$('p').value.trim();if(!pw)return;$('m').textContent='Checking ...';let raw;
  try{raw=await unwrap(pw)}catch(e){$('m').textContent='Wrong password, please try again.';return}
  if($('r').checked)localStorage.setItem(L,btoa(String.fromCharCode(...raw)));$('m').textContent='Opening the web tool ...';
- try{await openWith(raw)}catch(e){$('m').textContent='The web tool could not be opened. Please use an up-to-date browser.'}};
+ try{await openWith(raw)}catch(e){fail(e)}};
 </script></body></html>
